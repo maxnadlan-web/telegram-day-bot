@@ -14,19 +14,25 @@ SYSTEM_PROMPT = """אתה סוכן ארגון יום חכם שמדבר עברי�
 היה קצר, ידידותי וממוקד. דבר בעברית בלבד."""
 
 def ask_groq(messages):
-    res = requests.post(
-        "https://api.groq.com/openai/v1/chat/completions",
-        headers={
-            "Authorization": f"Bearer {GROQ_API_KEY}",
-            "Content-Type": "application/json"
-        },
-        json={
-            "model": "llama3-8b-8192",
-            "messages": [{"role": "system", "content": SYSTEM_PROMPT}] + messages,
-            "max_tokens": 1000
-        }
-    )
-    return res.json()["choices"][0]["message"]["content"]
+    try:
+        res = requests.post(
+            "https://api.groq.com/openai/v1/chat/completions",
+            headers={
+                "Authorization": f"Bearer {GROQ_API_KEY}",
+                "Content-Type": "application/json"
+            },
+            json={
+                "model": "llama3-8b-8192",
+                "messages": [{"role": "system", "content": SYSTEM_PROMPT}] + messages,
+                "max_tokens": 1000
+            },
+            timeout=30
+        )
+        data = res.json()
+        return data["choices"][0]["message"]["content"]
+    except Exception as e:
+        print(f"Groq error: {e}")
+        return "מצטער, הייתה שגיאה. נסה שוב."
 
 async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
     user_id = update.effective_user.id
@@ -46,9 +52,11 @@ async def handle_message(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
     await context.bot.send_chat_action(chat_id=update.effective_chat.id, action="typing")
 
-    reply = ask_groq(user_histories[user_id])
+    import asyncio
+    loop = asyncio.get_event_loop()
+    reply = await loop.run_in_executor(None, ask_groq, user_histories[user_id])
+    
     user_histories[user_id].append({"role": "assistant", "content": reply})
-
     await update.message.reply_text(reply)
 
 if __name__ == "__main__":
